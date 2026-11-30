@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/Kaevorr/jellynext/main/images/jellynext_logo_full.png",
     "versions": [
       {
+        "version": "1.12.1.0",
+        "changelog": "- Queue Jellyfin's library scan when a download popup detects a completed Radarr or Sonarr import. Deduplicate scans and check sooner for newly indexed media.",
+        "targetAbi": "12.4.0",
+        "sourceUrl": "https://raw.githubusercontent.com/Kaevorr/jellynext/jellynext-catalog/jellynext-v1.12.1.0.zip",
+        "checksum": "0ea0c6f46b5064cbbd52adf708a67095",
+        "timestamp": "2026-11-30T08:14:50Z"
+      },
+      {
         "version": "1.12.0.0",
         "changelog": "- Start Movie Discovery with popular, well-rated IMDb picks by genre. Keep full-catalog search and browsing available.\n- Add CSS hooks for button typography, spacing, icons, and hover styles.",
         "targetAbi": "12.4.0",
