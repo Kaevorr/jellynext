@@ -252,14 +252,16 @@ public class JellyNextLibraryController : ControllerBase
     /// <param name="query">Optional movie title to search.</param>
     /// <param name="year">Optional release year.</param>
     /// <param name="genre">Optional genre name.</param>
-    /// <returns>One stable, alphabetically ordered page of movie listings.</returns>
+    /// <param name="featured">Whether to browse the popular, well-rated selection.</param>
+    /// <returns>One stable page of movie listings.</returns>
     [HttpGet("MovieCatalog")]
     public async Task<IActionResult> GetMovieCatalog(
         CancellationToken cancellationToken,
         [FromQuery, Range(1, int.MaxValue)] int page = 1,
         [FromQuery, StringLength(100)] string? query = null,
         [FromQuery, Range(1870, 2200)] int? year = null,
-        [FromQuery, StringLength(60)] string? genre = null)
+        [FromQuery, StringLength(60)] string? genre = null,
+        [FromQuery] bool featured = false)
     {
         var authorization = await _authorization.GetAuthorizationInfo(HttpContext);
         if (!CanBrowseCatalog(authorization))
@@ -269,7 +271,7 @@ public class JellyNextLibraryController : ControllerBase
 
         try
         {
-            var load = OpenMovieCatalogAsync(cancellationToken);
+            var load = OpenMovieCatalogAsync(cancellationToken, featured);
             if (!load.IsCompleted)
             {
                 return Accepted(new { preparing = true });
@@ -288,12 +290,14 @@ public class JellyNextLibraryController : ControllerBase
     /// <param name="cancellationToken">Request cancellation.</param>
     /// <param name="query">Optional title search.</param>
     /// <param name="year">Optional release year.</param>
+    /// <param name="featured">Whether to browse the popular, well-rated selection.</param>
     /// <returns>Genre names and the first titles in each genre.</returns>
     [HttpGet("MovieCatalog/Genres")]
     public async Task<IActionResult> GetMovieGenres(
         CancellationToken cancellationToken,
         [FromQuery, StringLength(100)] string? query = null,
-        [FromQuery, Range(1870, 2200)] int? year = null)
+        [FromQuery, Range(1870, 2200)] int? year = null,
+        [FromQuery] bool featured = false)
     {
         var authorization = await _authorization.GetAuthorizationInfo(HttpContext);
         if (!CanBrowseCatalog(authorization))
@@ -303,7 +307,7 @@ public class JellyNextLibraryController : ControllerBase
 
         try
         {
-            var load = OpenMovieCatalogAsync(cancellationToken);
+            var load = OpenMovieCatalogAsync(cancellationToken, featured);
             if (!load.IsCompleted)
             {
                 return Accepted(new { preparing = true });
@@ -354,11 +358,12 @@ public class JellyNextLibraryController : ControllerBase
         }
     }
 
-    private Task<MovieCatalogSnapshot> OpenMovieCatalogAsync(CancellationToken cancellationToken)
+    private Task<MovieCatalogSnapshot> OpenMovieCatalogAsync(CancellationToken cancellationToken, bool featured = false)
         => _movies.OpenAsync(
             Path.Combine(Plugin.Instance!.DataFolderPath, MovieCatalogIndex.FileName),
             Plugin.Instance.Configuration.AutomaticMovieCatalog,
-            cancellationToken);
+            cancellationToken,
+            featured);
 
     private IActionResult MovieCatalogUnavailable(Exception exception)
     {

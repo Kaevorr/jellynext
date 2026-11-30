@@ -77,11 +77,18 @@
         .jellynext-dialog .jellynext-meta, .jellynext-dialog .jellynext-status { color: var(--jellynext-muted, #bbccd9); }
         .jellynext-dialog .jellynext-actions { display: flex; gap: .6rem; flex-wrap: wrap; align-items: center; }
         .jellynext-dialog button, .jellynext-dialog select, .jellynext-discovery button:not(.jellynext-card) {
-            font: inherit; color: var(--jellynext-button-text, inherit);
+            font: var(--jellynext-button-font, inherit); color: var(--jellynext-button-text, inherit);
             background: var(--jellynext-button-background, #2a3d4d);
             border: 1px solid var(--jellynext-border, #546e83);
             border-radius: var(--jellynext-button-radius, .5rem);
-            padding: .55em .8em; min-height: 2.35rem;
+            padding: var(--jellynext-button-padding, .55em .8em); min-height: var(--jellynext-button-height, 2.35rem);
+        }
+        .jellynext-dialog button::before, .jellynext-discovery button:not(.jellynext-card)::before {
+            content: var(--jellynext-button-icon, none);
+            font-size: var(--jellynext-button-icon-size, 1em);
+        }
+        .jellynext-dialog button:enabled:hover, .jellynext-discovery button:not(.jellynext-card):enabled:hover {
+            filter: var(--jellynext-button-hover-filter, brightness(1.1));
         }
         [data-jellynext-layout="combined"] :where(button:not(.jellynext-card), select) {
             background: var(--jellynext-button-background, #281a20);
@@ -120,7 +127,9 @@
         .jellynext-discovery .jellynext-catalog-controls { display: var(--jellynext-filters-display, flex); }
         .jellynext-discovery .jellynext-catalog-controls form { margin: 0; }
         .jellynext-discovery button, .jellynext-discovery select, .jellynext-discovery input {
-            min-height: 2.4em; border-radius: .3rem; padding: .3em .55em;
+            min-height: var(--jellynext-button-height, 2.4em);
+            border-radius: var(--jellynext-button-radius, .3rem);
+            padding: var(--jellynext-button-padding, .3em .55em);
         }
         .jellynext-discovery input {
             border: 1px solid var(--jellynext-input-border, rgba(127, 127, 127, .6));
@@ -572,8 +581,10 @@
         year.placeholder = 'Release year';
         year.setAttribute('aria-label', 'Release year');
         const clear = element('button', 'raised jellynext-clear-filters', 'Clear filters');
+        const catalogMode = element('button', 'raised jellynext-catalog-mode', 'Full catalog');
+        catalogMode.type = 'button';
         clear.type = 'button';
-        controls.append(title, year, element('button', 'raised jellynext-apply-filters', 'Apply filters'), clear);
+        controls.append(title, year, element('button', 'raised jellynext-apply-filters', 'Apply filters'), clear, catalogMode);
         const back = element('button', 'raised jellynext-back-to-genres', 'All genres');
         back.type = 'button';
         const status = element('p', 'jellynext-catalog-status');
@@ -595,6 +606,7 @@
         let page = 1;
         let queryFilter = '';
         let yearFilter = '';
+        let fullCatalog = false;
         let sequence = 0;
         let catalogTimer;
         const posters = watchMoviePosters(client);
@@ -619,6 +631,10 @@
             if (!view.section.isConnected) return;
             const request = ++sequence;
             const parameters = new URLSearchParams();
+            const featured = !fullCatalog && !queryFilter && !yearFilter;
+            if (featured) parameters.set('featured', 'true');
+            catalogMode.setAttribute('aria-pressed', String(fullCatalog));
+            view.section.dataset.jellynextCatalog = featured ? 'featured' : 'full';
             if (queryFilter) parameters.set('query', queryFilter);
             if (yearFilter) parameters.set('year', yearFilter);
             if (genre) {
@@ -649,8 +665,8 @@
                     heading.tabIndex = -1;
                     results.append(heading, cards(response.items, true));
                     status.textContent = response.items.length
-                        ? `Page ${page} of ${response.pageCount} · Title A–Z`
-                        : 'No movies match these filters.';
+                        ? `Page ${page} of ${response.pageCount} · ${featured ? 'Popular picks' : 'Title A–Z'}`
+                        : (featured ? 'No popular picks for this genre. Select Full catalog to browse it.' : 'No movies match these filters.');
                     previous.disabled = page <= 1;
                     next.disabled = page >= response.pageCount;
                     pagination.hidden = response.pageCount <= 1;
@@ -659,7 +675,9 @@
                         heading.scrollIntoView({ block: 'nearest' });
                     }
                 } else {
-                    status.textContent = response.length ? '' : 'No movies match these filters.';
+                    status.textContent = featured
+                        ? (response.length ? 'Popular picks' : 'No popular picks available. Select Full catalog to browse all titles.')
+                        : (response.length ? '' : 'No movies match these filters.');
                     for (const entry of response) {
                         const shelf = element('section', 'jellynext-genre');
                         setGenre(shelf, entry.name);
@@ -690,7 +708,8 @@
                 retry.hidden = false;
                 status.textContent = error?.status === 424
                     ? 'Movie Discovery is waiting for setup. Ask your server administrator to enable the automatic movie catalog in JellyNext settings.'
-                    : 'Movie Discovery could not load the catalog. Try again.';
+                    : (featured ? 'Popular picks are temporarily unavailable. Try again or select Full catalog.'
+                        : 'Movie Discovery could not load the catalog. Try again.');
             }
         }
 
@@ -705,6 +724,11 @@
             applyFilters();
         });
         clear.addEventListener('click', () => {
+            title.value = year.value = '';
+            applyFilters();
+        });
+        catalogMode.addEventListener('click', () => {
+            fullCatalog = !fullCatalog;
             title.value = year.value = '';
             applyFilters();
         });

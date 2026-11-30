@@ -20,7 +20,27 @@ To hide Discovery only on the combined page, scope the first rule to `.jellynext
 
 ## Style the category layout
 
-Movie Discovery groups the installed IMDb catalog into horizontal genre shelves such as **Action**, **Adventure**, and **Comedy**. **See all** opens a paginated grid for that genre, with every matching movie available through its pages. Movies can appear in several genres. CSS changes the layout and visibility of the results. The catalog continues to load eight previews per genre and 24 movies at a time in **See all**.
+Movie Discovery groups popular picks into horizontal genre shelves such as **Action**, **Adventure**, and **Comedy**. **See all** browses up to 96 picks for the genre, 24 at a time. **Full catalog** switches to title A–Z. Search and release-year filters can find any eligible movie in the catalog.
+
+## Style the controls
+
+Set button colors, font, spacing, corners and optional icons on an entire Discovery section or on individual controls. The selector table below lists each button. For individual dialog buttons, use `.jellynext-dialog` as the parent selector.
+
+```css
+.jellynext-discovery {
+  --jellynext-button-font: 650 .9rem/1.2 system-ui;
+  --jellynext-button-radius: 999px;
+  --jellynext-button-padding: .55rem .85rem;
+  --jellynext-button-hover-filter: brightness(1.25);
+}
+.jellynext-discovery .jellynext-see-all {
+  --jellynext-button-background: #241c2e;
+  --jellynext-button-text: #fff;
+}
+.jellynext-next-page { --jellynext-button-icon: "› "; }
+```
+
+Cinematic supplies the horizontal shelf arrows. Its [arrow CSS reference](https://github.com/Kaevorr/Jellyfin-Styleing#customize-shelf-arrows) shows how to replace the glyphs, move the controls over the shelf, and style hover, focus, and disabled states.
 
 ### Pin genres and use widescreen cards
 
@@ -98,6 +118,8 @@ The visual order uses the lowest number first. Shelves with the same order retai
 | `--jellynext-button-background` | Secondary button and season selector background |
 | `--jellynext-button-text` | Secondary button and season selector text |
 | `--jellynext-button-radius` | Button and season selector corners |
+| `--jellynext-button-font`, `--jellynext-button-height`, `--jellynext-button-padding` | Control font, minimum height, and padding |
+| `--jellynext-button-icon`, `--jellynext-button-icon-size`, `--jellynext-button-hover-filter` | Optional CSS glyph, glyph size, and hover effect |
 | `--jellynext-accent` | Watch button background and border |
 | `--jellynext-accent-text` | Watch button text |
 | `--jellynext-focus` | Keyboard focus outline |
@@ -129,6 +151,7 @@ The visual order uses the lowest number first. Shelves with the same order retai
 | `.jellynext-heading`, `.jellynext-body` | Section heading and content wrapper |
 | `.jellynext-catalog-controls`, `.jellynext-catalog-status`, `.jellynext-pagination` | Catalog search and year controls, page status, and paging buttons |
 | `.jellynext-title-filter`, `.jellynext-year-filter`, `.jellynext-apply-filters`, `.jellynext-clear-filters` | Individual filter controls |
+| `.jellynext-catalog-mode`, `[data-jellynext-catalog="featured"]`, `[data-jellynext-catalog="full"]` | Catalog toggle and its current view |
 | `.jellynext-previous-page`, `.jellynext-next-page`, `.jellynext-retry` | Paging and retry buttons |
 | `.jellynext-cards`, `.jellynext-card-item`, `.jellynext-card` | Card group, item wrapper, and clickable card |
 | `[data-jellynext-id]` | Card wrapper by IMDb ID for movies or Trakt ID for shows |

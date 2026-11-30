@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.12.0.0
+
+- Start Movie Discovery with popular, well-rated IMDb picks by genre. Keep full-catalog search and browsing available.
+- Add CSS hooks for button typography, spacing, icons, and hover styles.
+
 ## v1.11.1.0
 
 - Load movie posters as cards come into view on genre shelves and **See all** pages. Use Trakt artwork with a Radarr fallback when available.

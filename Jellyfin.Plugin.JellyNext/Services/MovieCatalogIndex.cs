@@ -13,13 +13,16 @@ namespace Jellyfin.Plugin.JellyNext.Services;
 public sealed class MovieCatalogIndex
 {
     internal const string FileName = "title.basics.tsv.gz";
-    private const string SnapshotUrl = "https://datasets.imdbws.com/" + FileName;
+    private const string RatingsFileName = "title.ratings.tsv.gz";
+    private const string SnapshotBaseUrl = "https://datasets.imdbws.com/";
     private readonly IHttpClientFactory _clients;
     private readonly ILogger<MovieCatalogIndex> _logger;
 
     private readonly object _gate = new();
     private Task<MovieCatalogSnapshot>? _load;
+    private Task<MovieCatalogSnapshot>? _featured;
     private DateTime _lastAttemptUtc;
+    private DateTime _lastFeaturedAttemptUtc;
 
     /// <summary>Initializes a new instance of the <see cref="MovieCatalogIndex"/> class.</summary>
     /// <param name="clients">Factory for downloading the official IMDb snapshot.</param>
@@ -30,7 +33,7 @@ public sealed class MovieCatalogIndex
         _logger = logger;
     }
 
-    internal Task<MovieCatalogSnapshot> OpenAsync(string path, bool automaticDownload, CancellationToken cancellationToken)
+    internal Task<MovieCatalogSnapshot> OpenAsync(string path, bool automaticDownload, CancellationToken cancellationToken, bool featured = false)
     {
         lock (_gate)
         {
@@ -42,26 +45,43 @@ public sealed class MovieCatalogIndex
             if (_load is null || (_load.IsFaulted && DateTime.UtcNow - _lastAttemptUtc >= TimeSpan.FromSeconds(5)))
             {
                 _lastAttemptUtc = DateTime.UtcNow;
-                _load = Task.Run(() => LoadAsync(path, automaticDownload));
+                _load = Task.Run(() => LoadAsync(path, FileName, automaticDownload, MovieCatalogSnapshot.Read));
             }
 
-            return _load.WaitAsync(cancellationToken);
+            if (!featured)
+            {
+                return _load.WaitAsync(cancellationToken);
+            }
+
+            if (_featured is null || (_featured.IsFaulted && DateTime.UtcNow - _lastFeaturedAttemptUtc >= TimeSpan.FromSeconds(5)))
+            {
+                _lastFeaturedAttemptUtc = DateTime.UtcNow;
+                var catalog = _load;
+                _featured = Task.Run(async () =>
+                {
+                    var snapshot = await catalog;
+                    var ratings = Path.Combine(Path.GetDirectoryName(path)!, RatingsFileName);
+                    return await LoadAsync(ratings, RatingsFileName, automaticDownload, snapshot.ReadFeatured);
+                });
+            }
+
+            return _featured.WaitAsync(cancellationToken);
         }
     }
 
-    private async Task<MovieCatalogSnapshot> LoadAsync(string path, bool automaticDownload)
+    private async Task<MovieCatalogSnapshot> LoadAsync(string path, string fileName, bool automaticDownload, Func<string, MovieCatalogSnapshot> read)
     {
         var hasLocalFile = File.Exists(path);
         if (!automaticDownload)
         {
-            return MovieCatalogSnapshot.Read(path);
+            return read(path);
         }
 
         if (hasLocalFile && DateTime.UtcNow - File.GetLastWriteTimeUtc(path) < TimeSpan.FromDays(7))
         {
             try
             {
-                return MovieCatalogSnapshot.Read(path);
+                return read(path);
             }
             catch (InvalidDataException)
             {
@@ -75,7 +95,7 @@ public sealed class MovieCatalogIndex
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(5));
             using var client = _clients.CreateClient("JellyNext.ImdbCatalog");
-            using var response = await client.GetAsync(SnapshotUrl, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+            using var response = await client.GetAsync(SnapshotBaseUrl + fileName, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
             response.EnsureSuccessStatusCode();
             await using (var output = File.Create(temporary))
             {
@@ -86,7 +106,7 @@ public sealed class MovieCatalogIndex
                 }
             }
 
-            var snapshot = MovieCatalogSnapshot.Read(temporary);
+            var snapshot = read(temporary);
             File.Move(temporary, path, overwrite: true);
             return snapshot;
         }
@@ -98,7 +118,7 @@ public sealed class MovieCatalogIndex
             }
 
             _logger.LogWarning(exception, "Could not refresh the IMDb snapshot. Using the cached snapshot.");
-            return MovieCatalogSnapshot.Read(path);
+            return read(path);
         }
         finally
         {

@@ -38,7 +38,8 @@ def main():
     username = os.environ["JELLYNEXT_TEST_USER"]
     password = os.environ["JELLYNEXT_TEST_PASSWORD"]
     snapshot = args.data / "plugins" / "Jellyfin.Plugin.JellyNext" / "title.basics.tsv.gz"
-    if snapshot.exists():
+    ratings = snapshot.with_name("title.ratings.tsv.gz")
+    if snapshot.exists() or ratings.exists():
         parser.error("The isolated server must start without a movie snapshot.")
 
     def api(path, method="GET", body=None, token=None, expected=200):
@@ -70,7 +71,7 @@ def main():
             api(CONFIG, "POST", {**config, "AutomaticMovieCatalog": True}, admin, expected=204)
             assert api(GENRES, token=admin, expected=202)["preparing"]
             for _ in range(120):
-                rows = api(GENRES, token=admin, expected=(200, 202))
+                rows = api(GENRES + "?featured=true", token=admin, expected=(200, 202))
                 if isinstance(rows, list):
                     break
                 assert rows["preparing"]
@@ -82,6 +83,7 @@ def main():
         finally:
             api(CONFIG, "POST", config, admin, expected=204)
             snapshot.unlink(missing_ok=True)
+            ratings.unlink(missing_ok=True)
         return
 
     api(CONFIG, "POST", {**config, "AutomaticMovieCatalog": False}, admin, expected=204)
@@ -155,6 +157,8 @@ def main():
                     out.write(f"tt900000{i:03d}\tmovie\t{title}\t{title}\t0\t{release}\t\\N\t90\t{genre}\n")
                 out.write(f"{MATRIX}\tmovie\tThe Matrix\tThe Matrix\t0\t1999\t\\N\t136\tAction,Sci-Fi\n")
                 out.write("tt900000001\tmovie\tDrama 01\tDrama 01\t0\t2020\t\\N\t90\tAction\n")
+            with gzip.open(ratings, "wt", encoding="utf-8") as out:
+                out.write(f"tconst\taverageRating\tnumVotes\n{MATRIX}\t8.7\t250000\ntt900000001\t9.9\t50\n")
             rows = api(GENRES, token=admin, expected=(200, 202))
             if isinstance(rows, dict):
                 time.sleep(1)
@@ -162,6 +166,12 @@ def main():
             assert [row["name"] for row in rows] == ["Action", "Drama", "Sci-Fi"], rows
             assert len(rows[1]["items"]) == 8
             assert rows[0]["items"][0] == rows[1]["items"][0]
+            featured = api(GENRES + "?featured=true", token=admin, expected=(200, 202))
+            if isinstance(featured, dict):
+                time.sleep(1)
+                featured = api(GENRES + "?featured=true", token=admin)
+            assert [row["name"] for row in featured] == ["Action", "Sci-Fi"]
+            assert all([item["id"] for item in row["items"]] == [MATRIX] for row in featured)
             first = api(MOVIES + "?genre=Drama&page=1", token=admin)
             second = api(MOVIES + "?genre=Drama&page=2", token=admin)
             assert first["pageCount"] == second["pageCount"] == 2
@@ -237,6 +247,7 @@ def main():
             for user in users:
                 api(f"Users/{user}", "DELETE", token=admin, expected=204)
             snapshot.unlink(missing_ok=True)
+            ratings.unlink(missing_ok=True)
             providers.shutdown()
 
 
@@ -274,13 +285,27 @@ def verify_browser(server, username, password, theme, playable):
         movies = mount.locator('.jellynext-discovery[data-jellynext-type="movies"]')
         shows = mount.locator('.jellynext-discovery[data-jellynext-type="shows"]')
         expect(shows).to_be_visible()
-        expect(movies.locator(".jellynext-genre-title")).to_have_text(["Action", "Drama", "Sci-Fi"])
+        expect(movies.locator(".jellynext-genre-title")).to_have_text(["Action", "Sci-Fi"])
         page.wait_for_function(f"""() => Array.from(document.querySelectorAll('[data-jellynext-id="{MATRIX}"] img'))
             .some(image => image.complete && image.naturalWidth > 0)""", timeout=15000)
         movies.get_by_role("button", name="See all Action movies").click()
         grid_poster = movies.locator(f'.jellynext-catalog-grid [data-jellynext-id="{MATRIX}"] img')
         expect(grid_poster).to_be_visible(timeout=15000)
         movies.get_by_role("button", name="All genres").click()
+        movies.get_by_role("button", name="Full catalog").click()
+        expect(movies.locator(".jellynext-genre-title")).to_have_text(["Action", "Drama", "Sci-Fi"])
+        if theme:
+            override = page.add_style_tag(content="""
+                .jfc-watch-jellynext-arrows { --jfc-shelf-arrow-width: 52px; }
+                [data-jfc-arrow="next"] { --jfc-shelf-arrow-glyph: "›"; --jfc-shelf-arrow-icon-display: none; }
+            """)
+            drama = movies.locator('.jellynext-genre[data-jellynext-genre-key="drama"]')
+            arrow = drama.get_by_role("button", name="Next Drama")
+            expect(arrow).to_have_css("width", "52px")
+            assert arrow.evaluate("node => getComputedStyle(node, '::after').content").startswith('"›"')
+            arrow.click()
+            page.wait_for_function("() => document.querySelector('[data-jellynext-genre-key=drama] .jellynext-cards')?.scrollLeft > 0")
+            override.evaluate("style => style.remove()")
         movies.get_by_role("button", name="See all Drama movies").click()
         expect(movies.locator(".jellynext-catalog-status")).to_contain_text("Page 1 of 2")
         movies.get_by_role("button", name="Next page").click()

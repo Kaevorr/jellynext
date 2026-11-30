@@ -36,6 +36,23 @@ try
     Assert(genres[1].Items.Any(movie => movie.Id == "tt0000003"), "A movie appears in every assigned genre");
     Assert(snapshot.Find("tt0000007") is null && snapshot.Find("tt0000008") is null, "Only non-adult movies are indexed");
     Assert(snapshot.Find("tt0000009") is null, "An Adult genre excludes the title even when the adult flag is zero");
+    var ratingsFile = Path.GetTempFileName();
+    try
+    {
+        using (var ratings = new StreamWriter(new GZipStream(File.Create(ratingsFile), CompressionMode.Compress)))
+        {
+            ratings.Write("tconst\taverageRating\tnumVotes\ntt0000001\t9.9\t999\ntt0000002\t6.4\t20000\ntt0000003\t7.6\t10000\ntt0000004\t8.1\t20000\ntt0000009\t10.0\t99999\n");
+        }
+
+        var featured = snapshot.ReadFeatured(ratingsFile);
+        Expect(featured.Browse("Drama", null, null, 1, 8).Items.Select(movie => movie.Id),
+            ["tt0000004", "tt0000003"], "Popular picks require rating and vote minimums, ordered by vote count");
+        Expect(featured.Previews(null, null, 1).Select(row => row.Genre), ["Action", "Drama"], "Featured shelves omit empty genres");
+    }
+    finally
+    {
+        File.Delete(ratingsFile);
+    }
 
     var (first, pageCount) = snapshot.Browse("Drama", null, null, 1, 2);
     var (second, _) = snapshot.Browse("Drama", null, null, 2, 2);

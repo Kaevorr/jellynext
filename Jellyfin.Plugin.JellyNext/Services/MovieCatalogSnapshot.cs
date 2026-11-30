@@ -18,21 +18,53 @@ internal sealed class MovieCatalogSnapshot
     private readonly Dictionary<string, MovieCatalogEntry[]> _byGenre;
     private readonly string[] _genres;
 
-    private MovieCatalogSnapshot(Dictionary<string, MovieCatalogEntry> byId)
+    private MovieCatalogSnapshot(Dictionary<string, MovieCatalogEntry> byId, MovieCatalogEntry[]? featured = null)
     {
         _byId = byId;
-        _all = byId.Values
+        _all = featured ?? byId.Values
             .OrderBy(movie => movie.Title, Comparer<string>.Create((left, right) => TitleComparer.Compare(left, right, TitleComparison)))
             .ThenBy(movie => movie.Year)
             .ThenBy(movie => movie.Id, StringComparer.Ordinal)
             .ToArray();
         _byGenre = _all.SelectMany(movie => movie.Genres.Select(genre => (Genre: genre, Movie: movie)))
             .GroupBy(entry => entry.Genre, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(group => group.Key, group => group.Select(entry => entry.Movie).ToArray(), StringComparer.OrdinalIgnoreCase);
+            .ToDictionary(
+                group => group.Key,
+                group => group.Select(entry => entry.Movie).Take(featured is null ? int.MaxValue : 96).ToArray(),
+                StringComparer.OrdinalIgnoreCase);
         _genres = _byGenre.Keys.Order(StringComparer.OrdinalIgnoreCase).ToArray();
     }
 
     public MovieCatalogEntry? Find(string id) => _byId.GetValueOrDefault(id);
+
+    public MovieCatalogSnapshot ReadFeatured(string path)
+    {
+        using var file = File.OpenRead(path);
+        using var gzip = new GZipStream(file, CompressionMode.Decompress);
+        using var reader = new StreamReader(gzip);
+        if (reader.ReadLine() != "tconst\taverageRating\tnumVotes")
+        {
+            throw new InvalidDataException("The IMDb title ratings header is invalid.");
+        }
+
+        var ranked = new List<(MovieCatalogEntry Movie, decimal Rating, int Votes)>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        while (reader.ReadLine() is { } line)
+        {
+            var fields = line.Split('\t');
+            if (fields.Length == 3
+                && int.TryParse(fields[2], NumberStyles.None, CultureInfo.InvariantCulture, out var votes) && votes >= 1000
+                && decimal.TryParse(fields[1], NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var rating) && rating is >= 6.5m and <= 10m
+                && _byId.TryGetValue(fields[0], out var movie) && seen.Add(fields[0]))
+            {
+                ranked.Add((movie, rating, votes));
+            }
+        }
+
+        var movies = ranked.OrderByDescending(item => item.Votes).ThenByDescending(item => item.Rating)
+            .ThenBy(item => item.Movie.Id, StringComparer.Ordinal).Select(item => item.Movie).ToArray();
+        return new MovieCatalogSnapshot(_byId, movies);
+    }
 
     public IEnumerable<(string Genre, MovieCatalogEntry[] Items)> Previews(string? query, int? year, int size)
     {
