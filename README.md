@@ -104,12 +104,12 @@ Features:
 ### Manual Installation
 
 1. **Download the Plugin**
-   - Download [jellynext-v1.11.1.0.zip](https://github.com/Kaevorr/jellynext/releases/download/v1.11.1.0/jellynext-v1.11.1.0.zip) or build the package below.
+   - Download [jellynext-v1.12.0.0.zip](https://github.com/Kaevorr/jellynext/releases/download/v1.12.0.0/jellynext-v1.12.0.0.zip) or build the package below.
 
 2. **Extract to Jellyfin Plugins Directory**
-   - **Linux**: `/var/lib/jellyfin/plugins/JellyNext_1.11.1.0/`
-   - **Windows**: `plugins\JellyNext_1.11.1.0\` under the server's data directory
-   - **Docker**: `/config/plugins/JellyNext_1.11.1.0/`
+   - **Linux**: `/var/lib/jellyfin/plugins/JellyNext_1.12.0.0/`
+   - **Windows**: `plugins\JellyNext_1.12.0.0\` under the server's data directory
+   - **Docker**: `/config/plugins/JellyNext_1.12.0.0/`
 
    For a custom installation, use the `plugins` folder under Jellyfin's configured data directory. Keep the existing JellyNext configuration and virtual library data when upgrading.
 
@@ -121,7 +121,7 @@ Features:
 
 ### Discovery inside Movies and Shows
 
-On Jellyfin Web 12.4, JellyNext adds **Movie Discovery** and **Show Discovery** to your existing libraries. Movie Discovery lists genres alphabetically. Each preview has a **See all** button for a title A–Z grid. Enter a title, a release year, or both in the same form. The filters carry over when you enter or leave a genre. Show Discovery uses personalized results when available and falls back to the public Trakt show catalog.
+On Jellyfin Web 12.4, JellyNext adds **Movie Discovery** and **Show Discovery** to your existing libraries. Movie Discovery opens on popular picks grouped into alphabetical genres. Picks have an IMDb rating of at least 6.5 and at least 1,000 votes. Each genre displays up to 96 picks ordered by vote count, then rating. Select **Full catalog** for title A–Z, or search by title and/or release year. Search includes the full catalog and retains the selected genre. Show Discovery uses personalized results when available and falls back to the public Trakt show catalog.
 
 1. Install [JavaScript Injector](https://github.com/n00bcodr/Jellyfin-JavaScript-Injector) and restart Jellyfin. JellyNext registers its script automatically.
 2. Set up the movie snapshot below. Then refresh Jellyfin Web and open your Movies library.
@@ -137,7 +137,7 @@ The [styling reference](STYLING.md) lists the exact CSS selectors, variables, an
 #### Movie catalog setup and coverage
 
 1. On a personal, non-commercial Jellyfin server, enable **Download the IMDb movie catalog automatically** under **Dashboard → Plugins → JellyNext → Settings → General** and save. [IMDb dataset terms](https://help.imdb.com/article/imdb/general-information/can-i-use-imdb-data-in-my-software/G5JTRESSHJBBHTGX)
-2. Open Movie Discovery. JellyNext downloads the snapshot directly from IMDb and stores it in the server's plugin data folder. The initial transfer is roughly 230 MB and may take a few minutes. Existing catalog files continue to work.
+2. Open Movie Discovery. JellyNext downloads the title snapshot and ratings directly from IMDb and stores them in the server's plugin data folder. It reuses existing cached files. The initial transfer may take a few minutes.
 3. After a server restart, the first visit refreshes a snapshot older than seven days. If the refresh fails, JellyNext uses the last valid file. Pages stay in a fixed order until restart.
 
 The catalog includes distinct non-adult `movie` entries. Entries without a genre appear under **Uncategorized**. Search matches primary and original titles. Movie Discovery loads posters for visible cards on genre shelves and **See all** pages. JellyNext looks up artwork by IMDb ID in Trakt, with Radarr as a fallback when configured. Titles without provider artwork keep the placeholder. Opening a card loads its descriptions and playback availability. Local Jellyfin playback can work from the IMDb ID alone. [IMDb snapshot schema](https://data.imdb.com/non-commercial-datasets/)
@@ -665,7 +665,7 @@ Contributions are welcome! Please:
 ### Installation Issues
 
 **"Plugin not appearing after restart"**
-- Verify the DLL is directly inside `JellyNext_1.11.1.0` under the server's `plugins` directory.
+- Verify the DLL is directly inside `JellyNext_1.12.0.0` under the server's `plugins` directory.
 - Check Jellyfin logs for plugin load errors: **Dashboard → Logs**
 - Confirm Jellyfin reports version 12.4.0 under Dashboard.
 
