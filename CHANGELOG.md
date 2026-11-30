@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.12.1.0
+
+- Queue Jellyfin's library scan when a download popup detects a completed Radarr or Sonarr import. Deduplicate scans and check sooner for newly indexed media.
+
 ## v1.12.0.0
 
 - Start Movie Discovery with popular, well-rated IMDb picks by genre. Keep full-catalog search and browsing available.

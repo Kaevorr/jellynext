@@ -17,6 +17,7 @@ using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Net;
 using MediaBrowser.Model.Querying;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
@@ -41,6 +42,7 @@ public class JellyNextLibraryController : ControllerBase
     private readonly LocalLibraryService _library;
     private readonly IUserDataManager _userData;
     private readonly ArrQueueService _queue;
+    private readonly ImportScanService _importScan;
     private readonly MovieCatalogIndex _movies;
     private readonly MovieCatalogMetadata _movieMetadata;
 
@@ -56,6 +58,7 @@ public class JellyNextLibraryController : ControllerBase
     /// <param name="library">The local library lookup service.</param>
     /// <param name="userData">The Jellyfin playback history service.</param>
     /// <param name="queue">The Radarr and Sonarr queue reader.</param>
+    /// <param name="importScan">The library scan scheduler for confirmed imports.</param>
     /// <param name="movies">The local movie catalog index.</param>
     /// <param name="movieMetadata">The movie metadata and poster lookup service.</param>
     public JellyNextLibraryController(
@@ -68,6 +71,7 @@ public class JellyNextLibraryController : ControllerBase
         LocalLibraryService library,
         IUserDataManager userData,
         ArrQueueService queue,
+        ImportScanService importScan,
         MovieCatalogIndex movies,
         MovieCatalogMetadata movieMetadata)
     {
@@ -80,6 +84,7 @@ public class JellyNextLibraryController : ControllerBase
         _library = library;
         _userData = userData;
         _queue = queue;
+        _importScan = importScan;
         _movies = movies;
         _movieMetadata = movieMetadata;
     }
@@ -99,6 +104,7 @@ public class JellyNextLibraryController : ControllerBase
     /// <param name="progress">Whether to include the current provider queue status.</param>
     /// <returns>Title details, request permissions, and the playable item when available.</returns>
     [HttpGet("Details/{type}/{traktId:int:min(1)}")]
+    [HttpPost("Details/{type}/{traktId:int:min(1)}")]
     public async Task<IActionResult> GetDetails(
         ContentType type,
         int traktId,
@@ -156,6 +162,7 @@ public class JellyNextLibraryController : ControllerBase
     /// <param name="progress">Whether to include download progress.</param>
     /// <returns>Movie details and playback availability.</returns>
     [HttpGet("Details/Movie/IMDb/{imdbId}")]
+    [HttpPost("Details/Movie/IMDb/{imdbId}")]
     public async Task<IActionResult> GetMovieDetails(
         [RegularExpression(@"tt[0-9]{7,12}")] string imdbId,
         CancellationToken cancellationToken,
@@ -199,9 +206,13 @@ public class JellyNextLibraryController : ControllerBase
         var unavailable = !publicTitle || CanRequestCatalog(authorization, type)
             ? GetDownloadConfigurationIssue(type) ?? GetDownloadIdentifierIssue(item)
             : "Ask an administrator to enable Discovery downloads for your Jellyfin user.";
-        var queue = progress && unavailable is null && (type == ContentType.Show || playable.Item is null)
-            ? await _queue.GetProgressAsync(item, season ?? 1, cancellationToken)
+        var checkImport = HttpMethods.IsPost(Request.Method) && playable.Item is null;
+        var queue = (progress || checkImport) && unavailable is null && (type == ContentType.Show || playable.Item is null)
+            ? await _queue.GetProgressAsync(item, season ?? 1, cancellationToken, checkImport)
             : null;
+        var providerId = type == ContentType.Movie ? item.TmdbId : item.TvdbId;
+        var libraryScanQueued = checkImport && providerId is > 0 && queue is { ImportedAt: { } imported }
+            && _importScan.Queue(queue.Source, providerId.Value, season ?? 1, imported);
         return Ok(new
         {
             title = item.Title,
@@ -212,6 +223,7 @@ public class JellyNextLibraryController : ControllerBase
             seasons,
             canDownload = unavailable is null,
             downloadUnavailableReason = unavailable,
+            libraryScanQueued,
             downloadProgress = queue is null ? null : new { source = queue.Source, state = queue.State, percent = queue.Percent },
             watchItemId = playable.Item?.Id,
             watchTitle = type == ContentType.Show ? playable.Item?.Name : null,

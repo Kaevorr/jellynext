@@ -38,8 +38,9 @@ public class ArrQueueService
     /// <param name="item">The discovery title.</param>
     /// <param name="season">The season to track for a series.</param>
     /// <param name="cancellationToken">Request cancellation.</param>
+    /// <param name="checkImport">Whether to check the provider's completed import history.</param>
     /// <returns>The visible queue status, or null when the provider is unconfigured.</returns>
-    public async Task<QueueProgress?> GetProgressAsync(ContentItem item, int season, CancellationToken cancellationToken)
+    public async Task<QueueProgress?> GetProgressAsync(ContentItem item, int season, CancellationToken cancellationToken, bool checkImport = false)
     {
         var config = Plugin.Instance?.Configuration;
         var movie = item.Type == ContentType.Movie;
@@ -55,7 +56,7 @@ public class ArrQueueService
 
         var source = movie ? "Radarr" : "Sonarr";
         return await _cache.GetOrCreateAsync(
-            ("JellyNext.ArrQueue", source, address, providerId.Value, season),
+            ("JellyNext.ArrQueue", source, address, providerId.Value, season, checkImport),
             async entry =>
             {
                 entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromSeconds(5);
@@ -66,7 +67,7 @@ public class ArrQueueService
                     using var client = _httpClientFactory.CreateClient(NamedClient.Default);
                     client.BaseAddress = address;
                     client.DefaultRequestHeaders.Add("X-Api-Key", key);
-                    return await ReadQueueAsync(client, source, movie, providerId.Value, season, timeout.Token);
+                    return await ReadQueueAsync(client, source, movie, providerId.Value, season, checkImport, timeout.Token);
                 }
                 catch (Exception exception) when (exception is HttpRequestException or JsonException
                     || (exception is OperationCanceledException && !cancellationToken.IsCancellationRequested))
@@ -83,6 +84,7 @@ public class ArrQueueService
         bool movie,
         int providerId,
         int season,
+        bool checkImport,
         CancellationToken cancellationToken)
     {
         var id = movie
@@ -102,7 +104,8 @@ public class ArrQueueService
             : record.SeriesId == id && (record.Episode?.SeasonNumber ?? record.SeasonNumber) == season).ToArray();
         if (matches.Length == 0)
         {
-            return new QueueProgress(source, "waiting");
+            var imported = checkImport ? await ReadImportAsync(client, movie, id.Value, season, cancellationToken) : null;
+            return imported.HasValue ? new QueueProgress(source, "imported", 100, imported) : new QueueProgress(source, "waiting");
         }
 
         // A Sonarr season pack can repeat the same download for multiple episodes.
@@ -129,14 +132,53 @@ public class ArrQueueService
                         ? "downloading"
                         : "queued";
 
+        if (checkImport && (state == "importing" || !movie))
+        {
+            var imported = await ReadImportAsync(client, movie, id.Value, season, cancellationToken);
+            if (imported.HasValue)
+            {
+                return new QueueProgress(source, state == "importing" ? "imported" : state, percent, imported);
+            }
+        }
+
         return new QueueProgress(source, state, percent);
+    }
+
+    private static async Task<DateTimeOffset?> ReadImportAsync(HttpClient client, bool movie, int id, int season, CancellationToken cancellationToken)
+    {
+        var path = movie ? $"api/v3/history/movie?movieId={id}" : $"api/v3/history/series?seriesId={id}&seasonNumber={season}";
+        using var response = await client.GetAsync(path + "&eventType=downloadFolderImported", cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            return null;
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var records = await response.Content.ReadFromJsonAsync<ImportRecord[]>(cancellationToken) ?? Array.Empty<ImportRecord>();
+        return records.Where(record => (movie ? record.MovieId == id : record.SeriesId == id)
+                && string.Equals(record.EventType, "downloadFolderImported", StringComparison.OrdinalIgnoreCase)
+                && record.Date > now.AddHours(-2) && record.Date <= now.AddMinutes(2))
+            .Select(record => (DateTimeOffset?)record.Date)
+            .Max();
     }
 
     /// <summary>Progress reported by the download provider.</summary>
     /// <param name="Source">Radarr or Sonarr.</param>
     /// <param name="State">The current queue state.</param>
     /// <param name="Percent">Percentage of reported queue bytes transferred.</param>
-    public sealed record QueueProgress(string Source, string State, int? Percent = null);
+    /// <param name="ImportedAt">Time of a confirmed import, when available.</param>
+    public sealed record QueueProgress(string Source, string State, int? Percent = null, DateTimeOffset? ImportedAt = null);
+
+    private sealed class ImportRecord
+    {
+        public int? MovieId { get; set; }
+
+        public int? SeriesId { get; set; }
+
+        public string? EventType { get; set; }
+
+        public DateTimeOffset Date { get; set; }
+    }
 
     private sealed class QueueRecord
     {

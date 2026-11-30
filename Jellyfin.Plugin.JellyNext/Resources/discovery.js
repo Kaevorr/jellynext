@@ -326,7 +326,7 @@
         close.focus();
 
         const requestKey = () => [type, item.id, seasons?.value || 1].join('/');
-        const activeQueue = () => ['queued', 'downloading', 'paused', 'importing', 'warning']
+        const activeQueue = () => ['queued', 'downloading', 'paused', 'importing', 'imported', 'warning']
             .includes(details?.downloadProgress?.state);
 
         function update() {
@@ -352,12 +352,15 @@
                 message = 'Ready to watch. Return to this tab to start playback.';
             } else if (state === 'pending') {
                 message = 'Sending download request…';
+            } else if (details?.libraryScanQueued) {
+                message = 'Import confirmed. Jellyfin queued a library scan…';
             } else if (queued) {
                 const label = {
                     queued: 'Queued',
                     downloading: 'Downloading',
                     paused: 'Download paused',
                     importing: 'Waiting for import',
+                    imported: 'Import confirmed. Waiting for a Jellyfin scan',
                     warning: 'Download needs attention'
                 }[queue.state];
                 message = [label, !progress.hidden ? queue.percent + '%' : '', queue.source].filter(Boolean).join(' · ');
@@ -393,7 +396,9 @@
             parameters.set('progress', 'true');
             try {
                 const titleId = item.imdb ? 'IMDb/' + item.id : item.id;
-                const result = await api(client, `Details/${type}/${titleId}?${parameters}`);
+                const key = requestKey();
+                const trackingDownload = autoWatchKey === key || requests.get(key) === 'requested';
+                const result = await api(client, `Details/${type}/${titleId}?${parameters}`, trackingDownload ? 'POST' : 'GET');
                 if (!dialog.open || version !== loadVersion) return;
                 details = result;
                 loadFailed = false;
@@ -421,7 +426,8 @@
                 startPlayback();
             } else if (autoWatchKey === key || activeQueue()
                 || state === 'pending' || (state === 'requested' && (!details?.watchItemId || (type === 'Show' && !tracked.has(key))))) {
-                checkTimer = setTimeout(refresh, 8000);
+                const checkingImport = details?.libraryScanQueued || ['importing', 'imported'].includes(details?.downloadProgress?.state);
+                checkTimer = setTimeout(refresh, checkingImport ? 2500 : 5000);
             }
         }
 

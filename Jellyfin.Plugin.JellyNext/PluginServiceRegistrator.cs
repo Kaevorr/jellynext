@@ -27,6 +27,7 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
         serviceCollection.AddSingleton<RadarrService>();
         serviceCollection.AddSingleton<SonarrService>();
         serviceCollection.AddSingleton<ArrQueueService>();
+        serviceCollection.AddSingleton<ImportScanService>();
         serviceCollection.AddSingleton<JellyseerrService>();
         serviceCollection.AddSingleton<LocalLibraryService>();
 
