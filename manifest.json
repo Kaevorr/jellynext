@@ -9,6 +9,14 @@
     "imageUrl": "https://raw.githubusercontent.com/Kaevorr/jellynext/main/images/jellynext_logo_full.png",
     "versions": [
       {
+        "version": "1.12.0.0",
+        "changelog": "- Start Movie Discovery with popular, well-rated IMDb picks by genre. Keep full-catalog search and browsing available.\n- Add CSS hooks for button typography, spacing, icons, and hover styles.",
+        "targetAbi": "12.4.0",
+        "sourceUrl": "https://raw.githubusercontent.com/Kaevorr/jellynext/jellynext-catalog/jellynext-v1.12.0.0.zip",
+        "checksum": "23667f35dbcea0761da6f94c8fc4351e",
+        "timestamp": "2026-11-30T07:49:48Z"
+      },
+      {
         "version": "1.11.1.0",
         "changelog": "- Load movie posters as cards come into view on genre shelves and **See all** pages. Use Trakt artwork with a Radarr fallback when available.\n- Exclude titles tagged Adult when a catalog row has an inconsistent adult flag.",
         "targetAbi": "12.4.0",
